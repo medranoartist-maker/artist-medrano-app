@@ -1,8 +1,9 @@
-// Configuración pública de Firebase para la V8. No colocar credenciales de administrador ni llaves privadas.
-// Completar los valores desde Firebase Console -> Configuración del proyecto -> Tus apps -> Web.
+// Configuración pública de Firebase para Artist Medrano V8 (sin claves privadas).
 window.ARTIST_FIREBASE_CONFIG = {
-  apiKey: 'REEMPLAZAR_API_KEY',
-  authDomain: 'REEMPLAZAR_AUTH_DOMAIN',
-  projectId: 'REEMPLAZAR_PROJECT_ID',
-  appId: 'REEMPLAZAR_APP_ID'
+  apiKey: 'AIzaSyCmM9GgnDcxm7-wvUa4UFyE9WeQXMXcx9c',
+  authDomain: 'artist-medrano.firebaseapp.com',
+  projectId: 'artist-medrano',
+  storageBucket: 'artist-medrano.firebasestorage.app',
+  messagingSenderId: '1083618856024',
+  appId: '1:1083618856024:web:adceb0a9641971b4ac8e2d'
 };
