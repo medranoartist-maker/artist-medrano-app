@@ -18,8 +18,8 @@ service cloud.firestore {
         && request.resource.data.status is string
         && request.resource.data.plan is string
         && request.resource.data.plan.size() <= 10000
-        && request.resource.data.service is string
-        && request.resource.data.service.size() <= 10000
+        && request.resource.data['service'] is string
+        && request.resource.data['service'].size() <= 10000
         && request.resource.data.recommendation is string
         && request.resource.data.recommendation.size() <= 10000
         && request.resource.data.answers is map;
