@@ -22,9 +22,9 @@
 <section id="history-section" hidden><h2>Historial de diagnósticos</h2><div id="history" aria-live="polite"></div></section><section id="finished" hidden><span class="success-icon" aria-hidden="true">✓</span><h2>Diagnóstico guardado</h2><p id="finish-message" role="status">Se guardó correctamente en la base de datos segura.</p><div class="actions"><button type="button" id="finish-profile">Volver a la clienta</button><button type="button" class="secondary" id="finish-home">Atender otra clienta</button></div></section></main>
 <script src="./firebase-config.js?v=1"></script>
 <script type="module">
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.11.0/firebase-app.js';
-import { getAuth,signInAnonymously,onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.11.0/firebase-auth.js';
-import { getFirestore,collection,doc,getDoc,getDocs,setDoc,query,where,limit,serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.11.0/firebase-firestore.js';
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
+import { getAuth,signInAnonymously,onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+import { getFirestore,collection,doc,getDoc,getDocs,setDoc,query,where,limit,serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 const settings=window.ARTIST_FIREBASE_CONFIG||{};
 const configured=['apiKey','authDomain','projectId','appId'].every(key=>typeof settings[key]==='string' && settings[key].trim() && !settings[key].includes('REEMPLAZAR'));
 const app=configured?initializeApp(settings):null;
