@@ -1,0 +1,47 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function approved() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/approved_devices/$(request.auth.uid))
+        && get(/databases/$(database)/documents/approved_devices/$(request.auth.uid)).data.active == true;
+    }
+    // El navegador solo puede consultar su propio estado, jamás autorizarse a sí mismo.
+    match /approved_devices/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+    match /clients/{id} {
+      allow get, list: if approved();
+      allow create: if approved()
+        && request.resource.data.keys().hasOnly(['name','phone','createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() <= 40;
+      allow update, delete: if false;
+    }
+    match /diagnoses/{id} {
+      allow get, list: if approved();
+      allow create, update: if approved()
+        && request.resource.data.keys().hasOnly([
+          'client','date','status','plan','service','answers',
+          'recommendation','createdAt','updatedAt'
+        ])
+        && request.resource.data.client is string
+        && exists(/databases/$(database)/documents/clients/$(request.resource.data.client))
+        && request.resource.data.date is string
+        && request.resource.data.status is string
+        && request.resource.data.plan is string
+        && request.resource.data.plan.size() <= 10000
+        && request.resource.data.service is string
+        && request.resource.data.service.size() <= 10000
+        && request.resource.data.recommendation is string
+        && request.resource.data.recommendation.size() <= 10000
+        && request.resource.data.answers is map
+        && (resource == null || resource.data.client == request.resource.data.client);
+      allow delete: if false;
+    }
+  }
+}
