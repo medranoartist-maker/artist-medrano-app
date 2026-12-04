@@ -6,29 +6,12 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/approved_devices/$(request.auth.uid))
         && get(/databases/$(database)/documents/approved_devices/$(request.auth.uid)).data.active == true;
     }
-    // El navegador solo puede consultar su propio estado, jamás autorizarse a sí mismo.
-    match /approved_devices/{uid} {
-      allow get: if request.auth != null && request.auth.uid == uid;
-      allow list, create, update, delete: if false;
-    }
-    match /clients/{id} {
-      allow get, list: if approved();
-      allow create: if approved()
-        && request.resource.data.keys().hasOnly(['name','phone','createdAt'])
-        && request.resource.data.name is string
-        && request.resource.data.name.size() >= 1
-        && request.resource.data.name.size() <= 100
-        && request.resource.data.phone is string
-        && request.resource.data.phone.size() <= 40;
-      allow update, delete: if false;
-    }
-    match /diagnoses/{id} {
-      allow get, list: if approved();
-      allow create, update: if approved()
-        && request.resource.data.keys().hasOnly([
+    function validDiagnosis() {
+      return request.resource.data.keys().hasOnly([
           'client','date','status','plan','service','answers',
           'recommendation','createdAt','updatedAt'
         ])
+        && request.resource.data.keys().hasAll(['client','date','status','plan','service','answers','recommendation'])
         && request.resource.data.client is string
         && exists(/databases/$(database)/documents/clients/$(request.resource.data.client))
         && request.resource.data.date is string
@@ -39,8 +22,30 @@ service cloud.firestore {
         && request.resource.data.service.size() <= 10000
         && request.resource.data.recommendation is string
         && request.resource.data.recommendation.size() <= 10000
-        && request.resource.data.answers is map
-        && (resource == null || resource.data.client == request.resource.data.client);
+        && request.resource.data.answers is map;
+    }
+    // Solo la administración desde Firebase Console puede autorizar o revocar dispositivos.
+    match /approved_devices/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+    match /clients/{id} {
+      allow get, list: if approved();
+      allow create: if approved()
+        && request.resource.data.keys().hasOnly(['name','phone','createdAt'])
+        && request.resource.data.keys().hasAll(['name','phone'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() <= 40;
+      allow update, delete: if false;
+    }
+    match /diagnoses/{id} {
+      allow get, list: if approved();
+      allow create: if approved() && validDiagnosis();
+      allow update: if approved() && validDiagnosis() &&
+        resource.data.client == request.resource.data.client;
       allow delete: if false;
     }
   }
