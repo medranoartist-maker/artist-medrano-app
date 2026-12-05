@@ -8,10 +8,19 @@
 #sign-out{font-size:13px;background:#54463a}#auth-status{min-height:20px;font-size:14px}
 </style>
 <main><header><small>Artist Medrano · V8 Firestore (prueba)</small><h1>Gestión de clientas</h1><p>Diagnósticos e historial capilar</p><div class="top-actions"><small id="screen-title">Inicio</small><button type="button" id="home-button" hidden>⌂ Volver al inicio</button><button type="button" id="sign-out" hidden>Desvincular</button></div></header>
-<section id="setup-panel" hidden><h2>Conectar Firebase</h2><p>Para activar la V8, creá el proyecto en Firebase. Habilitá Firestore y la autenticación anónima, completá <code>docs/firebase-config.js</code> y publicá las reglas de <code>firebase/firestore.rules</code>.</p><p>La información está cerrada hasta que cada dispositivo sea autorizado.</p></section>
-<section id="auth-panel" hidden><h2>Solicitar acceso al salón</h2><p>Escribí tu nombre y el celular que usás. La administración podrá habilitarte sin que tengas que enviar ningún código.</p><form id="device-request-form"><label>Tu nombre<input id="request-name" maxlength="70" required placeholder="Ej.: Mariela"></label><label>Tu celular o computadora<input id="request-device" maxlength="80" required placeholder="Ej.: Samsung Flip5"></label><button type="submit" id="request-submit">Solicitar acceso</button></form><button id="check-device" type="button" class="secondary">Ya me autorizaron · Entrar</button><p id="auth-status" role="status" aria-live="polite">Iniciando dispositivo…</p><p class="text-hint">Una vez autorizado, vas a poder abrir el programa directamente desde este navegador.</p></section>
-<section id="client-menu"><h2>Buscá una clienta</h2><label for="search">Nombre o apellido</label><div id="search-wrap"><input id="search" type="search" disabled autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="clients" aria-expanded="false" placeholder="Escribí el nombre o apellido…"><div id="clients" role="listbox" hidden></div></div><p id="directory-status" role="status"></p><button type="button" id="open-registration" disabled>Nueva clienta</button><button id="admin-link" type="button" class="secondary" hidden>Administrar personal</button><details id="practice"><summary>Modo práctica · cargar respuestas de ejemplo</summary><div id="cases"></div></details>
-<p style="font-size:13px;color:#776759">Solo los dispositivos aprobados pueden consultar clientas y diagnósticos.</p></section><section id="profile" hidden><div class="screen-controls"><span class="screen-label">Ficha de clienta</span><button class="secondary" type="button" id="change-client">Cambiar clienta</button></div><h2 id="client" class="client-selected"></h2><p class="subline">Consultá los diagnósticos anteriores antes de realizar uno nuevo.</p><button type="button" class="full-button" id="new">+ Nuevo diagnóstico</button></section>
+<section id="setup-panel" hidden><h2>Conectar Firebase</h2><p>Para activar la V8, creá el proyecto en Firebase. Habilitá Firestore y la autenticación anónima, completá <code>docs/firebase-config.js</code> y publicá las reglas de <code>firebase/firestore.rules</code>.</p><p>Para funcionar, la base de datos necesita las reglas de acceso de esta versión.</p></section>
+<section id="auth-panel" hidden><h2>Identificate una sola vez</h2>
+<p>Para registrar quién realiza los diagnósticos, ingresá tu nombre y el celular o computadora que vas a usar. Después entrás directamente.</p>
+<form id="device-request-form">
+<label>Tu nombre<input id="request-name" maxlength="70" required placeholder="Ej.: Mariela"></label>
+<label>Celular o computadora<input id="request-device" maxlength="80" required placeholder="Ej.: Samsung Flip5"></label>
+<button type="submit" id="request-submit">Entrar a Artist Medrano</button>
+</form>
+<p id="auth-status" role="status" aria-live="polite">Conectando…</p>
+<p class="text-hint">Usá siempre el mismo navegador y evitá borrar sus datos. Así se conserva tu identificación.</p>
+</section>
+<section id="client-menu"><h2>Buscá una clienta</h2><label for="search">Nombre o apellido</label><div id="search-wrap"><input id="search" type="search" disabled autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="clients" aria-expanded="false" placeholder="Escribí el nombre o apellido…"><div id="clients" role="listbox" hidden></div></div><p id="directory-status" role="status"></p><button type="button" id="open-registration" disabled>Nueva clienta</button><button id="admin-link" type="button" class="secondary" hidden>Actividad del equipo</button><details id="practice"><summary>Modo práctica · cargar respuestas de ejemplo</summary><div id="cases"></div></details>
+<p style="font-size:13px;color:#776759">Los diagnósticos registran el nombre de quien los guarda y su dispositivo.</p></section><section id="profile" hidden><div class="screen-controls"><span class="screen-label">Ficha de clienta</span><button class="secondary" type="button" id="change-client">Cambiar clienta</button></div><h2 id="client" class="client-selected"></h2><p class="subline">Consultá los diagnósticos anteriores antes de realizar uno nuevo.</p><button type="button" class="full-button" id="new">+ Nuevo diagnóstico</button></section>
 <section id="registration" hidden><h2>Nueva clienta</h2><form id="register"><label>Nombre y apellido<input id="full-name" required maxlength="100" autocomplete="name"></label><label>Teléfono (opcional)<input id="phone" type="tel" maxlength="40" autocomplete="tel"></label><button id="register-button">Hacer diagnóstico</button><button type="button" class="secondary" id="cancel-registration">Cancelar</button><p id="registration-status" role="status"></p></form></section>
 <section id="diagnostic-heading" hidden><div class="screen-controls"><span class="screen-label">Diagnóstico de color</span><button type="button" class="secondary" id="back-to-client">Volver a la clienta</button></div><h2 id="diagnostic-client"></h2><p id="editing-note" class="readonly-notice"></p></section><form id="form" hidden>
 <section><h2>01 · Objetivo y base</h2><div id="base"></div></section>
@@ -60,10 +69,10 @@ const backend={
   const data={client:String(record.client),date:String(record.date||new Date().toLocaleDateString('es-AR')),status:approved?'Validado':decision,
    plan:String(record.plan||''),service:approved?String(record.service||''):'',answers:record.answers,recommendation:String(record.recommendation||''),updatedAt:serverTimestamp()};
   const uid=auth.currentUser?.uid;
-  if(!uid||!currentApprovedProfile)throw new Error('Este dispositivo no está autorizado.');
+  if(!uid||!currentApprovedProfile)throw new Error('Completá tu identificación antes de guardar.');
   const label=String(currentApprovedProfile.displayName||'').trim();
   const deviceName=String(currentApprovedProfile.deviceName||'').trim();
-  if(!label||!deviceName)throw new Error('La administración debe configurar el nombre y el dispositivo.');
+  if(!label||!deviceName)throw new Error('Completá tu nombre y dispositivo para guardar.');
   data.updatedBy=uid;data.updatedByName=label;data.updatedDeviceName=deviceName;
   if(!prior.exists()){data.createdAt=serverTimestamp();data.createdBy=uid;data.createdByName=label;data.deviceName=deviceName;}
   await setDoc(ref,data,{merge:true});
@@ -75,20 +84,23 @@ async function verifyDevice(user){
   if(!user){screenTo('login');by('auth-status').textContent='Generando identificación…';return;}
   const uid=user.uid;
   const approval=await getDoc(doc(db,'approved_devices',uid));
-  if(!approval.exists()||approval.data().active!==true){
+  if(!approval.exists()||approval.data().active!==true||!String(approval.data().displayName||'').trim()||!String(approval.data().deviceName||'').trim()){
    activeStaffId=null;currentApprovedProfile=null;clients=[];by('search').disabled=true;by('open-registration').disabled=true;by('admin-link').hidden=true;
    screenTo('login');
-   const pending=await getDoc(doc(db,'device_requests',uid));
-   if(pending.exists()){
-     by('request-name').value=pending.data().displayName||'';
-     by('request-device').value=pending.data().deviceName||'';
-     by('auth-status').textContent='Solicitud enviada. Cuando la administración te habilite, tocá «Ya me autorizaron · Entrar».';
-   } else by('auth-status').textContent='Completá tus datos para solicitar acceso. No tenés que copiar ningún código.';
+   if(approval.exists()&&approval.data().active!==true){
+     by('device-request-form').hidden=true;
+     by('auth-status').textContent='Este navegador tiene el acceso deshabilitado.';
+     return;
+   }
+   by('device-request-form').hidden=false;
+   by('request-name').value=approval.exists()?approval.data().displayName||'':'';
+   by('request-device').value=approval.exists()?approval.data().deviceName||'':'';
+   by('auth-status').textContent='Escribí tus datos para comenzar. No necesitás autorización.';
    return;
   }
-  activeStaffId=uid;currentApprovedProfile=approval.data();screenTo('home');by('admin-link').hidden=currentApprovedProfile.role!=='admin';
+  activeStaffId=uid;currentApprovedProfile=approval.data();screenTo('home');by('admin-link').hidden=false;
   by('directory-status').textContent='Cargando clientas compartidas…';
-  clients=await backend.listClients();by('search').disabled=false;by('open-registration').disabled=false;by('directory-status').textContent='';
+  clients=await backend.listClients();by('search').disabled=false;by('open-registration').disabled=false;by('directory-status').textContent='Sesión: '+currentApprovedProfile.displayName+' · '+currentApprovedProfile.deviceName;
  }catch(error){activeStaffId=null;screenTo('login');by('auth-status').textContent='No pudimos comprobar este dispositivo: '+(error.message||error);}
 }
 const by=id=>document.getElementById(id);
@@ -365,21 +377,28 @@ by('approve').onclick=()=>save(true);
 reset(null);screenTo('setup');
 by('admin-link').onclick=()=>window.open('./admin.html','_blank','noopener');
 by('device-request-form').onsubmit=async event=>{
- event.preventDefault();const user=auth?.currentUser;
- if(!user){by('auth-status').textContent='No se pudo identificar este navegador. Recargá la página.';return;}
+ event.preventDefault();
+ const user=auth?.currentUser;
+ if(!user){by('auth-status').textContent='No se pudo iniciar el navegador. Recargá la página.';return;}
  const name=by('request-name').value.trim().replace(/\s+/g,' ');
  const deviceName=by('request-device').value.trim().replace(/\s+/g,' ');
  if(!name||!deviceName||name.length>70||deviceName.length>80)return;
- const submit=by('request-submit');submit.disabled=true;by('auth-status').textContent='Enviando solicitud…';
+ const submit=by('request-submit');submit.disabled=true;
+ by('auth-status').textContent='Guardando tu identificación…';
  try{
-  const ref=doc(db,'device_requests',user.uid);const existing=await getDoc(ref);
-  if(existing.exists())await setDoc(ref,{displayName:name,deviceName},{merge:true});
-  else await setDoc(ref,{displayName:name,deviceName,createdAt:serverTimestamp()});
-  by('auth-status').textContent='Solicitud enviada. Avisale a la administración que puede habilitarte desde su pantalla de personal.';
- }catch(error){by('auth-status').textContent='No se pudo enviar la solicitud: '+(error.message||error);}
- finally{submit.disabled=false;}
+  const ref=doc(db,'approved_devices',user.uid);
+  const existing=await getDoc(ref);
+  if(existing.exists()){
+   if(existing.data().active!==true)throw new Error('El acceso de este dispositivo está deshabilitado.');
+   await setDoc(ref,{displayName:name,deviceName},{merge:true});
+  }else{
+   await setDoc(ref,{displayName:name,deviceName,role:'staff',active:true,createdAt:serverTimestamp()});
+  }
+  await verifyDevice(user);
+ }catch(error){
+  by('auth-status').textContent='No se pudo registrar: '+(error.message||error)+'. Si Firebase muestra un error de permisos, falta actualizar las reglas de Firestore.';
+ }finally{submit.disabled=false;}
 };
-by('check-device').onclick=()=>{if(auth?.currentUser)verifyDevice(auth.currentUser)};
 if(!configured){screenTo('setup');}
 else {
  screenTo('login');
