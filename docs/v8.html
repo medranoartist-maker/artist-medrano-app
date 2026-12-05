@@ -9,17 +9,23 @@
 </style>
 <main><header><small>Artist Medrano · V8 Firestore (prueba)</small><h1>Gestión de clientas</h1><p>Diagnósticos e historial capilar</p><div class="top-actions"><small id="screen-title">Inicio</small><button type="button" id="home-button" hidden>⌂ Volver al inicio</button><button type="button" id="sign-out" hidden>Desvincular</button></div></header>
 <section id="setup-panel" hidden><h2>Conectar Firebase</h2><p>Para activar la V8, creá el proyecto en Firebase. Habilitá Firestore y la autenticación anónima, completá <code>docs/firebase-config.js</code> y publicá las reglas de <code>firebase/firestore.rules</code>.</p><p>Para funcionar, la base de datos necesita las reglas de acceso de esta versión.</p></section>
-<section id="auth-panel" hidden><h2>Identificate una sola vez</h2>
-<p>Para registrar quién realiza los diagnósticos, ingresá tu nombre y el celular o computadora que vas a usar. Después entrás directamente.</p>
+<section id="auth-panel" hidden><h2>¿Quién va a atender?</h2>
+<p>Seleccioná tu nombre para registrar quién realiza cada diagnóstico.</p>
 <form id="device-request-form">
-<label>Tu nombre<input id="request-name" maxlength="70" required placeholder="Ej.: Mariela"></label>
-<label>Celular o computadora<input id="request-device" maxlength="80" required placeholder="Ej.: Samsung Flip5"></label>
+<label for="request-name">Profesional
+<select id="request-name" required>
+<option value="" selected disabled>Elegí tu nombre…</option>
+<option value="La Más Bella">La Más Bella</option>
+<option value="La Colo">La Colo</option>
+<option value="La Silvana">La Silvana</option>
+</select>
+</label>
 <button type="submit" id="request-submit">Entrar a Artist Medrano</button>
 </form>
 <p id="auth-status" role="status" aria-live="polite">Conectando…</p>
-<p class="text-hint">Usá siempre el mismo navegador y evitá borrar sus datos. Así se conserva tu identificación.</p>
+<p class="text-hint">No tenés que ingresar la marca ni el modelo del celular. El sistema identifica el navegador automáticamente.</p>
 </section>
-<section id="client-menu"><h2>Buscá una clienta</h2><label for="search">Nombre o apellido</label><div id="search-wrap"><input id="search" type="search" disabled autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="clients" aria-expanded="false" placeholder="Escribí el nombre o apellido…"><div id="clients" role="listbox" hidden></div></div><p id="directory-status" role="status"></p><button type="button" id="open-registration" disabled>Nueva clienta</button><button id="admin-link" type="button" class="secondary" hidden>Actividad del equipo</button><details id="practice"><summary>Modo práctica · cargar respuestas de ejemplo</summary><div id="cases"></div></details>
+<section id="client-menu"><h2>Buscá una clienta</h2><label for="search">Nombre o apellido</label><div id="search-wrap"><input id="search" type="search" disabled autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="clients" aria-expanded="false" placeholder="Escribí el nombre o apellido…"><div id="clients" role="listbox" hidden></div></div><p id="directory-status" role="status"></p><button type="button" id="open-registration" disabled>Nueva clienta</button><button id="admin-link" type="button" class="secondary" hidden>Actividad del equipo</button><button id="switch-professional" type="button" class="secondary" hidden>Cambiar profesional</button><details id="practice"><summary>Modo práctica · cargar respuestas de ejemplo</summary><div id="cases"></div></details>
 <p style="font-size:13px;color:#776759">Los diagnósticos registran el nombre de quien los guarda y su dispositivo.</p></section><section id="profile" hidden><div class="screen-controls"><span class="screen-label">Ficha de clienta</span><button class="secondary" type="button" id="change-client">Cambiar clienta</button></div><h2 id="client" class="client-selected"></h2><p class="subline">Consultá los diagnósticos anteriores antes de realizar uno nuevo.</p><button type="button" class="full-button" id="new">+ Nuevo diagnóstico</button></section>
 <section id="registration" hidden><h2>Nueva clienta</h2><form id="register"><label>Nombre y apellido<input id="full-name" required maxlength="100" autocomplete="name"></label><label>Teléfono (opcional)<input id="phone" type="tel" maxlength="40" autocomplete="tel"></label><button id="register-button">Hacer diagnóstico</button><button type="button" class="secondary" id="cancel-registration">Cancelar</button><p id="registration-status" role="status"></p></form></section>
 <section id="diagnostic-heading" hidden><div class="screen-controls"><span class="screen-label">Diagnóstico de color</span><button type="button" class="secondary" id="back-to-client">Volver a la clienta</button></div><h2 id="diagnostic-client"></h2><p id="editing-note" class="readonly-notice"></p></section><form id="form" hidden>
@@ -41,6 +47,9 @@ const auth=app?getAuth(app):null;
 const db=app?getFirestore(app):null;
 let activeStaffId=null;
 let currentApprovedProfile=null;
+const professionalNames=['La Más Bella','La Colo','La Silvana'];
+function browserLabel(uid){return 'Navegador '+String(uid).slice(0,8);}
+
 function clientData(x){return {id:x.id,name:x.data().name,phone:x.data().phone||''};}
 const backend={
  async listClients(){
@@ -84,8 +93,8 @@ async function verifyDevice(user){
   if(!user){screenTo('login');by('auth-status').textContent='Generando identificación…';return;}
   const uid=user.uid;
   const approval=await getDoc(doc(db,'approved_devices',uid));
-  if(!approval.exists()||approval.data().active!==true||!String(approval.data().displayName||'').trim()||!String(approval.data().deviceName||'').trim()){
-   activeStaffId=null;currentApprovedProfile=null;clients=[];by('search').disabled=true;by('open-registration').disabled=true;by('admin-link').hidden=true;
+  if(!approval.exists()||approval.data().active!==true||!professionalNames.includes(approval.data().displayName)||!String(approval.data().deviceName||'').trim()){
+   activeStaffId=null;currentApprovedProfile=null;clients=[];by('search').disabled=true;by('open-registration').disabled=true;by('admin-link').hidden=true;by('switch-professional').hidden=true;
    screenTo('login');
    if(approval.exists()&&approval.data().active!==true){
      by('device-request-form').hidden=true;
@@ -93,14 +102,13 @@ async function verifyDevice(user){
      return;
    }
    by('device-request-form').hidden=false;
-   by('request-name').value=approval.exists()?approval.data().displayName||'':'';
-   by('request-device').value=approval.exists()?approval.data().deviceName||'':'';
-   by('auth-status').textContent='Escribí tus datos para comenzar. No necesitás autorización.';
+   by('request-name').value=approval.exists()&&professionalNames.includes(approval.data().displayName)?approval.data().displayName:'';
+   by('auth-status').textContent='Elegí tu nombre para comenzar.';
    return;
   }
-  activeStaffId=uid;currentApprovedProfile=approval.data();screenTo('home');by('admin-link').hidden=false;
+  activeStaffId=uid;currentApprovedProfile=approval.data();screenTo('home');by('admin-link').hidden=false;by('switch-professional').hidden=false;
   by('directory-status').textContent='Cargando clientas compartidas…';
-  clients=await backend.listClients();by('search').disabled=false;by('open-registration').disabled=false;by('directory-status').textContent='Sesión: '+currentApprovedProfile.displayName+' · '+currentApprovedProfile.deviceName;
+  clients=await backend.listClients();by('search').disabled=false;by('open-registration').disabled=false;by('directory-status').textContent='Profesional: '+currentApprovedProfile.displayName;
  }catch(error){activeStaffId=null;screenTo('login');by('auth-status').textContent='No pudimos comprobar este dispositivo: '+(error.message||error);}
 }
 const by=id=>document.getElementById(id);
@@ -376,15 +384,22 @@ by('approve').onclick=()=>save(true);
 
 reset(null);screenTo('setup');
 by('admin-link').onclick=()=>window.open('./admin.html','_blank','noopener');
+by('switch-professional').onclick=()=>{
+ if(saving)return;
+ by('request-name').value=currentApprovedProfile?.displayName||'';
+ by('device-request-form').hidden=false;
+ by('auth-status').textContent='Elegí quién va a utilizar el programa.';
+ screenTo('login');
+};
 by('device-request-form').onsubmit=async event=>{
  event.preventDefault();
  const user=auth?.currentUser;
  if(!user){by('auth-status').textContent='No se pudo iniciar el navegador. Recargá la página.';return;}
- const name=by('request-name').value.trim().replace(/\s+/g,' ');
- const deviceName=by('request-device').value.trim().replace(/\s+/g,' ');
- if(!name||!deviceName||name.length>70||deviceName.length>80)return;
+ const name=by('request-name').value;
+ const deviceName=browserLabel(user.uid);
+ if(!professionalNames.includes(name))return;
  const submit=by('request-submit');submit.disabled=true;
- by('auth-status').textContent='Guardando tu identificación…';
+ by('auth-status').textContent='Ingresando…';
  try{
   const ref=doc(db,'approved_devices',user.uid);
   const existing=await getDoc(ref);
