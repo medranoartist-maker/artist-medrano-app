@@ -44,43 +44,17 @@ service cloud.firestore {
         && request.resource.data.updatedByName == staffName()
         && request.resource.data.updatedDeviceName == staffDevice();
     }
-    // El personal solo ve su aprobación. La administración gestiona todas.
+    // Alta automática: la persona se identifica una vez en su propio navegador.
+    // No hay aprobación manual; el UID anónimo sólo etiqueta el dispositivo.
     match /approved_devices/{uid} {
-      allow get: if request.auth != null
-        && (request.auth.uid == uid || isAdmin());
-      allow list: if isAdmin();
-      allow create: if isAdmin()
-        && request.resource.data.keys().hasOnly(['active','role','displayName','deviceName','approvedAt'])
-        && request.resource.data.keys().hasAll(['active','role','displayName','deviceName'])
-        && request.resource.data.active == true
-        && request.resource.data.role == 'staff'
-        && request.resource.data.displayName is string
-        && request.resource.data.displayName.size() > 0
-        && request.resource.data.displayName.size() <= 70
-        && request.resource.data.deviceName is string
-        && request.resource.data.deviceName.size() > 0
-        && request.resource.data.deviceName.size() <= 80;
-      allow update: if isAdmin()
-        && uid != request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['active','displayName','deviceName'])
-        && request.resource.data.active is bool
-        && request.resource.data.displayName is string
-        && request.resource.data.displayName.size() > 0
-        && request.resource.data.displayName.size() <= 70
-        && request.resource.data.deviceName is string
-        && request.resource.data.deviceName.size() > 0
-        && request.resource.data.deviceName.size() <= 80;
-      allow delete: if false;
-    }
-    // Un dispositivo nuevo puede solicitar permiso sin ver ninguna ficha.
-    match /device_requests/{uid} {
-      allow get: if request.auth != null && (request.auth.uid == uid || isAdmin());
-      allow list: if isAdmin();
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow list: if approved();
       allow create: if request.auth != null
         && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['displayName','deviceName','createdAt'])
-        && request.resource.data.keys().hasAll(['displayName','deviceName','createdAt'])
+        && request.resource.data.keys().hasOnly(['active','role','displayName','deviceName','createdAt'])
+        && request.resource.data.keys().hasAll(['active','role','displayName','deviceName','createdAt'])
+        && request.resource.data.active == true
+        && request.resource.data.role == 'staff'
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() > 0
         && request.resource.data.displayName.size() <= 70
@@ -90,6 +64,7 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
       allow update: if request.auth != null
         && request.auth.uid == uid
+        && resource.data.active == true
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['displayName','deviceName'])
         && request.resource.data.displayName is string
@@ -98,7 +73,11 @@ service cloud.firestore {
         && request.resource.data.deviceName is string
         && request.resource.data.deviceName.size() > 0
         && request.resource.data.deviceName.size() <= 80;
-      allow delete: if isAdmin();
+      allow delete: if false;
+    }
+    // Solicitudes de la versión previa: no se usan para el ingreso nuevo.
+    match /device_requests/{uid} {
+      allow read, write: if false;
     }
     match /clients/{id} {
       allow get, list: if approved();
