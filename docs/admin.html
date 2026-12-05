@@ -16,11 +16,11 @@ a{color:#5c422e} .row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 @media(max-width:520px){main{padding:12px}header,section{padding:18px}h1{font-size:28px}}
 </style></head>
 <body><main>
-<header><small>Artist Medrano · Seguimiento</small><h1>Actividad del equipo</h1><p>Consultá quién registró cada diagnóstico y desde qué celular o computadora.</p></header>
+<header><small>Artist Medrano · Seguimiento</small><h1>Actividad del equipo</h1><p>Consultá quién registró cada diagnóstico y desde qué navegador.</p></header>
 <section><p id="status" role="status">Cargando actividad…</p><div class="row"><button id="reload" type="button" class="secondary" hidden>Actualizar actividad</button><a href="./v8.html">Volver a la aplicación</a></div></section>
-<section id="team-panel" hidden><h2>Dispositivos registrados</h2><div id="team"></div></section>
+<section id="team-panel" hidden><h2>Navegadores registrados</h2><div id="team"></div></section>
 <section id="activity-panel" hidden><h2>Diagnósticos registrados</h2><div id="activity"></div></section>
-<section><p class="notice">El nombre y dispositivo son declarados por cada integrante. Este registro ayuda a organizar el trabajo, pero no verifica la identidad de manera independiente. No compartas el enlace del salón fuera del equipo.</p></section>
+<section><p class="notice">Cada integrante selecciona su nombre y el programa identifica automáticamente el navegador. Esto permite registrar la actividad, pero no verifica la identidad de manera independiente. No compartas el enlace del salón fuera del equipo.</p></section>
 </main>
 <script src="./firebase-config.js?v=1"></script>
 <script type="module">
@@ -67,7 +67,7 @@ else{
    if(data.updatedByName)el('p','Último guardado: '+data.updatedByName+' · '+(data.updatedDeviceName||'Sin etiqueta'),box);
   }
   by('team-panel').hidden=false;by('activity-panel').hidden=false;
-  status.textContent=membersSorted.length+' dispositivos · '+diag.docs.length+' diagnósticos cargados';
+  status.textContent=membersSorted.length+' navegadores · '+diag.docs.length+' diagnósticos cargados';
  }
  by('reload').onclick=()=>refresh().catch(e=>status.textContent='No se pudo cargar la actividad: '+(e.message||e));
  onAuthStateChanged(auth,user=>{
