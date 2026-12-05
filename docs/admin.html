@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Artist Medrano | Administración</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eee7de;color:#221d19;font:16px system-ui,-apple-system,sans-serif}
+main{max-width:800px;margin:auto;padding:22px}header{background:#211c18;color:#fff8f0;padding:28px;border-radius:18px;margin-bottom:16px}
+small{letter-spacing:.14em;text-transform:uppercase;font-size:11px;color:#e3cab1}
+h1{font:34px Georgia,serif;margin:10px 0}h2{font:25px Georgia,serif;margin:0 0 14px}
+section{background:#fffaf4;border-radius:16px;padding:22px;margin:16px 0}p{line-height:1.5}
+button{background:#211c18;color:white;border:0;border-radius:9px;min-height:42px;padding:10px 15px;font:inherit;cursor:pointer}
+button.secondary{background:#e9ddd0;color:#221d19}button.danger{background:#793c34}button:disabled{opacity:.55;cursor:default}
+.item{border-top:1px solid #e1d4c7;padding:16px 0}.item:first-child{border-top:0}.item h3{font-size:17px;margin:3px 0}
+.item p{margin:6px 0;color:#5e5146;font-size:14px}.item .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.notice{padding:14px;border-radius:9px;background:#f1e6d8;margin:12px 0}#status{font-size:14px;min-height:22px}
+a{color:#5c422e}code{font-size:13px;word-break:break-all}
+@media(max-width:520px){main{padding:12px}header,section{padding:18px}h1{font-size:28px}}
+</style></head>
+<body><main>
+<header><small>Artist Medrano · Administración</small><h1>Dispositivos del equipo</h1><p>Autorizá celulares sin solicitar códigos. Consultá quién está habilitado y revocá accesos cuando sea necesario.</p></header>
+<section><p id="status" role="status">Verificando cuenta administradora…</p><button id="reload" type="button" class="secondary" hidden>Actualizar listados</button> <a href="./v8.html">Volver a la aplicación</a></section>
+<section id="pending-panel" hidden><h2>Solicitudes pendientes</h2><p>Las chicas escriben su nombre y celular desde Artist Medrano. Desde acá podés habilitarlas.</p><div id="pending"></div></section>
+<section id="allowed-panel" hidden><h2>Dispositivos autorizados</h2><div id="allowed"></div></section>
+<section><p class="notice">Esta pantalla es solo para la computadora administradora. Un celular aprobado no adquiere permisos de administración. Si revocás un dispositivo, perderá acceso a las fichas en su próxima consulta.</p></section>
+</main>
+<script src="./firebase-config.js?v=1"></script>
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
+import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+import {getFirestore,collection,doc,getDoc,getDocs,setDoc,updateDoc,deleteDoc,serverTimestamp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+const cfg=window.ARTIST_FIREBASE_CONFIG||{};
+const ready=['apiKey','authDomain','projectId','appId'].every(k=>typeof cfg[k]==='string' && cfg[k] && !cfg[k].includes('REEMPLAZAR'));
+const status=document.getElementById('status');
+const allowedPanel=document.getElementById('allowed-panel');
+const pendingPanel=document.getElementById('pending-panel');
+const allowedBox=document.getElementById('allowed');
+const pendingBox=document.getElementById('pending');
+const reload=document.getElementById('reload');
+if(!ready)status.textContent='Firebase todavía no está configurado.';
+else {
+ const app=initializeApp(cfg);
+ const auth=getAuth(app);
+ const db=getFirestore(app);
+ let adminUid='';
+ function btn(label,fn,parent,cls=''){
+  const b=document.createElement('button');b.type='button';b.textContent=label;b.className=cls;b.onclick=async()=>{
+   b.disabled=true;try{await fn()}catch(error){status.textContent='No se pudo realizar la acción: '+(error.message||error);}
+   finally{b.disabled=false;}};parent.append(b);return b;
+ }
+ function elem(tag,content,parent,cls=''){
+  const el=document.createElement(tag);el.textContent=content;el.className=cls;parent.append(el);return el;
+ }
+ async function refresh(){
+  if(!adminUid)return;
+  status.textContent='Consultando accesos…';pendingBox.replaceChildren();allowedBox.replaceChildren();
+  const [pending,allowed]=await Promise.all([
+   getDocs(collection(db,'device_requests')),getDocs(collection(db,'approved_devices'))
+  ]);
+  const requests=pending.docs.sort((a,b)=>String(a.data().displayName||'').localeCompare(String(b.data().displayName||''),'es'));
+  if(!requests.length)elem('p','No hay solicitudes pendientes.',pendingBox);
+  for(const snap of requests){
+   const record=snap.data();
+   const box=elem('article','',pendingBox,'item');
+   elem('h3',record.displayName||'Sin nombre',box);
+   elem('p','Dispositivo: '+(record.deviceName||'Sin identificar'),box);
+   const actions=elem('div','',box,'actions');
+   btn('Autorizar',async()=>{
+    if(!confirm('¿Autorizar a '+(record.displayName||'esta persona')+' para consultar las clientas?'))return;
+    const name=String(record.displayName||'').trim(),deviceName=String(record.deviceName||'').trim();
+    if(!name||!deviceName)throw Error('La solicitud no tiene nombre o dispositivo.');
+    await setDoc(doc(db,'approved_devices',snap.id),{active:true,role:'staff',displayName:name,deviceName,approvedAt:serverTimestamp()});
+    try{await deleteDoc(doc(db,'device_requests',snap.id));}catch(error){/* Si falla el borrado, el dispositivo ya está autorizado. */}
+    await refresh();
+   },actions);
+  }
+  const devices=allowed.docs.sort((a,b)=>String(a.data().displayName||'').localeCompare(String(b.data().displayName||''),'es'));
+  if(!devices.length)elem('p','No hay dispositivos autorizados.',allowedBox);
+  for(const snap of devices){
+   const rec=snap.data(),box=elem('article','',allowedBox,'item');
+   const name=String(rec.displayName||'Dispositivo sin etiqueta');
+   elem('h3',name+(rec.role==='admin'?' · Administrador':''),box);
+   elem('p','Celular o computadora: '+(rec.deviceName||'Sin identificar'),box);
+   elem('p','Estado: '+(rec.active===true?'Autorizado':'Revocado'),box);
+   if(snap.id===adminUid)continue;
+   const actions=elem('div','',box,'actions');
+   btn(rec.active===true?'Revocar acceso':'Reactivar acceso',async()=>{
+    if(!confirm('¿'+(rec.active===true?'Revocar':'Reactivar')+' el acceso de '+name+'?'))return;
+    await updateDoc(doc(db,'approved_devices',snap.id),{active:rec.active!==true});
+    await refresh();
+   },actions,rec.active===true?'danger':'secondary');
+   btn('Cambiar etiqueta',async()=>{
+    const label=prompt('Nombre de la persona',name);
+    if(label===null)return;
+    const deviceName=prompt('Nombre del dispositivo',String(rec.deviceName||''));
+    if(deviceName===null)return;
+    if(!label.trim()||label.length>70||!deviceName.trim()||deviceName.length>80)throw Error('Nombre o dispositivo inválido.');
+    await updateDoc(doc(db,'approved_devices',snap.id),{displayName:label.trim(),deviceName:deviceName.trim()});
+    await refresh();
+   },actions,'secondary');
+  }
+  status.textContent='Solicitudes: '+requests.length+' · Dispositivos: '+devices.length;
+ }
+ reload.onclick=()=>refresh().catch(error=>status.textContent='Error: '+error.message);
+ onAuthStateChanged(auth,async user=>{
+  allowedPanel.hidden=true;pendingPanel.hidden=true;reload.hidden=true;
+  if(!user){status.textContent='Abrí primero la V8 desde el navegador autorizado de administración y volvé acá.';return;}
+  try{
+   const own=await getDoc(doc(db,'approved_devices',user.uid));
+   if(!own.exists()||own.data().role!=='admin'||own.data().active!==true){
+    status.textContent='Este dispositivo no tiene permisos de administrador. Agregá role = admin en su documento approved_devices desde Firebase Console.';
+    return;
+   }
+   adminUid=user.uid;allowedPanel.hidden=false;pendingPanel.hidden=false;reload.hidden=false;
+   await refresh();
+  }catch(error){status.textContent='No se pudo verificar tu permiso: '+(error.message||error);}
+ });
+}
+</script></body></html>
