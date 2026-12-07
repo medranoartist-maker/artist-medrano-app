@@ -121,7 +121,8 @@ service cloud.firestore {
     function validAppointment() {
       let d = request.resource.data;
       return d.keys().hasAll(['client','name','phone','date','time','duration','workers','pauseStart','pauseDuration','services','origin','deposit','amount','notes','status','createdBy','createdAt','updatedBy','updatedAt'])
-        && d.keys().hasOnly(['client','name','phone','date','time','duration','workers','pauseStart','pauseDuration','services','origin','deposit','amount','notes','status','createdBy','createdAt','updatedBy','updatedAt'])
+        && d.keys().hasOnly(['client','name','phone','date','time','duration','workers','pauseStart','pauseDuration','services','origin','deposit','amount','notes','status','stage','createdBy','createdAt','updatedBy','updatedAt'])
+        && (!('stage' in d) || d.stage in ['pending','confirmed','arrived','progress','completed','absent'])
         && d.client is string && d.client.size() > 0
         && existsAfter(/databases/$(database)/documents/clients/$(d.client))
         && d.name is string && d.name == getAfter(/databases/$(database)/documents/clients/$(d.client)).data.name
@@ -180,6 +181,10 @@ service cloud.firestore {
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.createdAt == request.time
         && request.resource.data.status == 'scheduled';
+      allow update: if agendaApproved() && resource.data.status == 'scheduled'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stage','updatedBy','updatedAt'])
+        && request.resource.data.stage in ['pending','confirmed','arrived','progress','completed','absent']
+        && request.resource.data.updatedBy == request.auth.uid && request.resource.data.updatedAt == request.time;
       allow update: if agendaApproved() && validAppointment() && dayMatches(id) && oldDayReleased(id)
         && request.resource.data.createdBy == resource.data.createdBy
         && request.resource.data.createdAt == resource.data.createdAt
