@@ -181,10 +181,21 @@ service cloud.firestore {
       allow create, update: if agendaApproved()
         && exists(/databases/$(database)/documents/clients/$(id))
         && request.resource.data.keys().hasAll(['birthday','maintenanceDays','consent','updatedBy','updatedAt'])
-        && request.resource.data.keys().hasOnly(['birthday','maintenanceDays','consent','lastContact','updatedBy','updatedAt'])
+        && request.resource.data.keys().hasOnly(['birthday','maintenanceDays','serviceIntervals','consent','lastContact','updatedBy','updatedAt'])
         && request.resource.data.birthday is string
         && (request.resource.data.birthday == '' || request.resource.data.birthday.matches('[0-9]{2}/[0-9]{2}'))
         && (request.resource.data.maintenanceDays == null || request.resource.data.maintenanceDays in [0,15,30,45,60,75,90,120,180,365])
+        && (!('serviceIntervals' in request.resource.data) || (request.resource.data.serviceIntervals is map
+          && request.resource.data.serviceIntervals.keys().hasOnly(['cut','color','highlights','bleach','treatment','styling','makeup','aesthetics','other'])
+          && (!('cut' in request.resource.data.serviceIntervals) || request.resource.data.serviceIntervals.cut == null || request.resource.data.serviceIntervals.cut in [0,15,30,45,60,75,90,120,180,365])
+          && (!('color' in request.resource.data.serviceIntervals) || request.resource.data.serviceIntervals.color == null || request.resource.data.serviceIntervals.color in [0,15,30,45,60,75,90,120,180,365])
+          && (!('highlights' in request.resource.data.serviceIntervals) || request.resource.data.serviceIntervals.highlights == null || request.resource.data.serviceIntervals.highlights in [0,15,30,45,60,75,90,120,180,365])
+          && (!('bleach' in request.resource.data.serviceIntervals) || request.resource.data.serviceIntervals.bleach == null || request.resource.data.serviceIntervals.bleach in [0,15,30,45,60,75,90,120,180,365])
+          && (!('treatment' in request.resource.data.serviceIntervals) || request.resource.data.serviceIntervals.treatment == null || request.resource.data.serviceIntervals.treatment in [0,15,30,45,60,75,90,120,180,365])
+          && (!('styling' in request.resource.data.serviceIntervals) || request.resource.data.serviceIntervals.styling == null || request.resource.data.serviceIntervals.styling in [0,15,30,45,60,75,90,120,180,365])
+          && (!('makeup' in request.resource.data.serviceIntervals) || request.resource.data.serviceIntervals.makeup == null || request.resource.data.serviceIntervals.makeup in [0,15,30,45,60,75,90,120,180,365])
+          && (!('aesthetics' in request.resource.data.serviceIntervals) || request.resource.data.serviceIntervals.aesthetics == null || request.resource.data.serviceIntervals.aesthetics in [0,15,30,45,60,75,90,120,180,365])
+          && (!('other' in request.resource.data.serviceIntervals) || request.resource.data.serviceIntervals.other == null || request.resource.data.serviceIntervals.other in [0,15,30,45,60,75,90,120,180,365])))
         && request.resource.data.consent is bool
         && (!('lastContact' in request.resource.data) || (request.resource.data.lastContact is string && request.resource.data.lastContact.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')))
         && request.resource.data.updatedBy == request.auth.uid
