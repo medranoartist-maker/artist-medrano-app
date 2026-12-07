@@ -25,3 +25,20 @@ Estado: módulo de detección y mensajes asistidos publicado; envío automático
 
 ## Limitaciones actuales
 La detección se recalcula al abrir el módulo. No hay scheduler desplegado ni credenciales configuradas. Los cumpleaños y consentimientos se completan en la ficha, por separado de V8. Los intervalos de mantenimiento son comerciales orientativos, ajustables por clienta. Las diez pruebas de lógica no sustituyen pruebas de interfaz ni de Firebase real.
+
+## Implementación preparada
+Código en `firebase/loyalty-functions`: función programada `loyaltyDaily`, modelo de selección probado (11 casos) y configuración de despliegue independiente `firebase/firebase.loyalty.json`. No desplegada. La función registra solamente conteos en modo dry-run. Requiere configurar el secreto ARTIST_WHATSAPP_TOKEN antes del despliegue. No guardar el token en GitHub.
+
+Desde una copia de la rama agenda-v1, en el directorio firebase:
+```
+cd loyalty-functions
+npm install
+cd ..
+firebase functions:secrets:set ARTIST_WHATSAPP_TOKEN --project artist-medrano
+firebase deploy --only functions:artist-loyalty --config firebase.loyalty.json --project artist-medrano
+```
+Comprobar primero facturación, permisos, proyecto y el plan de despliegue; estos comandos son instrucciones, no fueron ejecutados. Aplicar las reglas de agenda previamente desde Firebase Console, conservando las reglas existentes V8.
+
+El documento privado `automation_private/loyalty` tiene mode (dry-run por defecto, test o live), dailyLimit (5 por defecto, máximo 20), graphVersion, phoneNumberId, language, templates (birthday, maintenance, inactive), allowedNumbers (números internacionales de prueba), templatesApproved y optOutReady. No establecer live hasta implementar y verificar gestión de bajas, coordinar con contactos manuales, probar entregas y obtener autorización. El modo test solo admite destinos autorizados explícitamente en allowedNumbers. Los registros ambiguos permanecen bloqueados para revisión; no se reintentan. La API aceptó un mensaje no significa entregado. El webhook de entrega y baja todavía no está implementado; no activar producción.
+
+El envío automático usa el último teléfono de una visita finalizada o el teléfono de la ficha. Se limita a móviles argentinos. No se han enviado mensajes reales.
