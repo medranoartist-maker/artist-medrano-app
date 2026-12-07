@@ -1,0 +1,8 @@
+{
+  "functions": [
+    {
+      "source": "loyalty-functions",
+      "codebase": "artist-loyalty"
+    }
+  ]
+}
