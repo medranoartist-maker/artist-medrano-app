@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Artist Medrano · Verificar acceso</title><style>
+*{box-sizing:border-box}body{margin:0;background:#eee7de;color:#221d19;font:16px system-ui}main{max-width:660px;margin:auto;padding:20px}header,section{padding:22px;border-radius:18px;margin-bottom:16px}header{background:#211c18;color:#fff7ea}h1{font:32px Georgia;margin:12px 0}section{background:#fffaf4}small{letter-spacing:.12em}p{line-height:1.5}ol{padding-left:24px}li{padding:8px 0;overflow-wrap:anywhere}button{font:inherit;color:white;background:#211c18;border:0;border-radius:9px;padding:12px 18px;cursor:pointer}button:disabled{opacity:.5}a{color:#654b36}#result{font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere}
+</style></head><body><main><header><small>ARTIST MEDRANO · PRUEBA DE ACCESO</small><h1>Verificar este navegador</h1><p>Prueba independiente de V8. No modifica datos ni permisos.</p></header><section><p>Abrí esta página en el mismo navegador y perfil donde falla V8. No uses modo incógnito.</p><button id="run" disabled>Comprobar acceso</button><ol id="steps"></ol><p id="result" role="status" aria-live="polite">Conectando con Firebase…</p><p><a href="./v8.html">Volver a V8</a></p></section></main>
+<script src="./firebase-config.js?v=1"></script><script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
+import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+import {getFirestore,collection,doc,getDocFromServer,getDocsFromServer,query,limit} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+const by=id=>document.getElementById(id);
+const add=message=>{const li=document.createElement('li');li.textContent=message;by('steps').append(li);};
+const result=message=>{by('result').textContent=message;};
+const settings=window.ARTIST_FIREBASE_CONFIG||{};
+let auth,db,running=false;
+async function check(){
+ if(running)return;
+ running=true;by('run').disabled=true;by('steps').replaceChildren();
+ let stage='Identificación del navegador';
+ try{
+ const user=auth.currentUser;
+ if(!user){add('No existe una sesión en este navegador.');result('Abrí V8 en este mismo perfil de Chrome y luego volvé a esta página. Esta prueba no crea usuarios.');return;}
+ add('Sesión encontrada · UID: '+user.uid);
+ stage='Lectura del registro de autorización';
+ const snapshot=await getDocFromServer(doc(db,'approved_devices',user.uid));
+ if(!snapshot.exists()){add('No existe un registro para este UID.');result('Este navegador todavía no está registrado. No se cambió ningún dato.');return;}
+ const p=snapshot.data();
+ add('Registro encontrado.');
+ add('active: '+String(p.active)+' ('+typeof p.active+')');
+ add('authorized: '+String(p.authorized)+' ('+typeof p.authorized+')');
+ add('Profesional: '+String(p.displayName||'Sin nombre'));
+ add('Dispositivo: '+String(p.deviceName||'Sin etiqueta'));
+ if(p.active!==true||p.authorized!==true){result('Acceso no autorizado. Los dos campos deben ser booleanos true en este UID.');return;}
+ if(!['La Más Bella','La Colo','La Silvana'].includes(p.displayName)||!String(p.deviceName||'').trim()){result('Autorizado en Firebase, pero el perfil no cumple los requisitos de V8.');return;}
+ stage='Consulta de clientas en Firestore';
+ const docs=await getDocsFromServer(query(collection(db,'clients'),limit(1000)));
+ add('Consulta permitida · '+docs.size+' registros recibidos (máximo 1000).');
+ stage='Procesamiento de clientas de V8';
+ docs.docs.map(x=>({id:x.id,name:x.data().name,phone:x.data().phone||''})).sort((a,b)=>a.name.localeCompare(b.name,'es'));
+ add('Procesamiento de la lista correcto.');
+ result('ACCESO CORRECTO. La sesión y la lectura de clientas funcionan. No se modificó ningún registro.');
+ }catch(e){result('ERROR EN: '+stage+'\n'+(e.code||'')+' '+(e.message||String(e)));}
+ finally{running=false;by('run').disabled=false;}
+}
+try{
+ if(!['apiKey','authDomain','projectId','appId'].every(k=>typeof settings[k]==='string'&&settings[k].trim()&&!settings[k].includes('REEMPLAZAR')))throw Error('No se encontró firebase-config.js.');
+ const app=initializeApp(settings);auth=getAuth(app);db=getFirestore(app);
+ by('run').onclick=check;
+ onAuthStateChanged(auth,()=>{by('run').disabled=false;result('Listo para comprobar.');},e=>result('Error de sesión: '+e.message));
+}catch(e){result('Error de configuración: '+e.message);}
+</script></body></html>
