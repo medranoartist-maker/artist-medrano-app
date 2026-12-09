@@ -22,10 +22,10 @@
 </label>
 <button type="submit" id="request-submit">Entrar a Artist Medrano</button>
 </form>
-<p id="auth-status" role="status" aria-live="polite">Conectando…</p>
+<p id="auth-status" role="status" aria-live="polite">Conectando…</p><p id="device-id" class="text-hint" style="overflow-wrap:anywhere"></p><button type="button" id="retry-access" class="secondary" hidden>Comprobar autorización</button>
 <p class="text-hint">No tenés que ingresar la marca ni el modelo del celular. El sistema identifica el navegador automáticamente.</p>
 </section>
-<section id="client-menu"><h2>Buscá una clienta</h2><label for="search">Nombre o apellido</label><div id="search-wrap"><input id="search" type="search" disabled autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="clients" aria-expanded="false" placeholder="Escribí el nombre o apellido…"><div id="clients" role="listbox" hidden></div></div><p id="directory-status" role="status"></p><button type="button" id="open-registration" disabled>Nueva clienta</button><button id="admin-link" type="button" class="secondary" hidden>Actividad del equipo</button><button id="switch-professional" type="button" class="secondary" hidden>Cambiar profesional</button><details id="practice"><summary>Modo práctica · cargar respuestas de ejemplo</summary><div id="cases"></div></details>
+<section id="client-menu"><h2>Buscá una clienta</h2><label for="search">Nombre o apellido</label><div id="search-wrap"><input id="search" type="search" disabled autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="clients" aria-expanded="false" placeholder="Escribí el nombre o apellido…"><div id="clients" role="listbox" hidden></div></div><p id="directory-status" role="status"></p><button type="button" id="open-registration" disabled>Nueva clienta</button><button id="admin-link" type="button" class="secondary" hidden>Actividad del equipo</button><button id="team-admin" type="button" class="secondary" hidden>Administrar equipo</button><button id="switch-professional" type="button" class="secondary" hidden>Cambiar profesional</button><details id="practice"><summary>Modo práctica · cargar respuestas de ejemplo</summary><div id="cases"></div></details>
 <p style="font-size:13px;color:#776759">Los diagnósticos registran el nombre de quien los guarda y su dispositivo.</p></section><section id="profile" hidden><div class="screen-controls"><span class="screen-label">Ficha de clienta</span><button class="secondary" type="button" id="change-client">Cambiar clienta</button></div><h2 id="client" class="client-selected"></h2><p class="subline">Consultá los diagnósticos anteriores antes de realizar uno nuevo.</p><button type="button" class="full-button" id="new">+ Nuevo diagnóstico</button></section>
 <section id="registration" hidden><h2>Nueva clienta</h2><form id="register"><label>Nombre y apellido<input id="full-name" required maxlength="100" autocomplete="name"></label><label>Teléfono (opcional)<input id="phone" type="tel" maxlength="40" autocomplete="tel"></label><button id="register-button">Hacer diagnóstico</button><button type="button" class="secondary" id="cancel-registration">Cancelar</button><p id="registration-status" role="status"></p></form></section>
 <section id="diagnostic-heading" hidden><div class="screen-controls"><span class="screen-label">Diagnóstico de color</span><button type="button" class="secondary" id="back-to-client">Volver a la clienta</button></div><h2 id="diagnostic-client"></h2><p id="editing-note" class="readonly-notice"></p></section><form id="form" hidden>
@@ -39,7 +39,7 @@
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import { getAuth,signInAnonymously,onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
-import { getFirestore,collection,doc,getDoc,getDocs,setDoc,query,where,limit,serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+import { getFirestore,collection,doc,getDoc,getDocs,getDocFromServer,getDocsFromServer,setDoc,query,where,limit,serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 const settings=window.ARTIST_FIREBASE_CONFIG||{};
 const configured=['apiKey','authDomain','projectId','appId'].every(key=>typeof settings[key]==='string' && settings[key].trim() && !settings[key].includes('REEMPLAZAR'));
 const app=configured?initializeApp(settings):null;
@@ -48,12 +48,22 @@ const db=app?getFirestore(app):null;
 let activeStaffId=null;
 let currentApprovedProfile=null;
 const professionalNames=['La Más Bella','La Colo','La Silvana'];
+async function loadProfessionalNames(){
+ try{
+ const snaps=await getDocsFromServer(query(collection(db,'team_names'),limit(300)));
+ for(const d of snaps.docs){const n=d.data().name;if(typeof n==='string'&&n.trim()&&!professionalNames.includes(n))professionalNames.push(n);}
+ }catch(error){console.warn('No se pudo actualizar el listado de profesionales:',error.code||error.message);}
+ const select=by('request-name'),previous=select.value;
+ select.replaceChildren(new Option('Elegí tu nombre…','',true,true));select.options[0].disabled=true;
+ for(const name of professionalNames)select.add(new Option(name,name));
+ if(professionalNames.includes(previous))select.value=previous;
+}
 function browserLabel(uid){return 'Navegador '+String(uid).slice(0,8);}
 
 function clientData(x){return {id:x.id,name:x.data().name,phone:x.data().phone||''};}
 const backend={
  async listClients(){
-  const snaps=await getDocs(query(collection(db,'clients'),limit(1000)));
+  const snaps=await getDocsFromServer(query(collection(db,'clients'),limit(1000)));
   return snaps.docs.map(clientData).sort((a,b)=>a.name.localeCompare(b.name,'es'));
  },
  async createClient(name,phone){
@@ -89,27 +99,34 @@ const backend={
  }
 };
 async function verifyDevice(user){
+ let stage='identificar el dispositivo';
+ activeStaffId=null;currentApprovedProfile=null;clients=[];
+ by('search').disabled=true;by('open-registration').disabled=true;by('admin-link').hidden=true;by('team-admin').hidden=true;by('switch-professional').hidden=true;
+ by('retry-access').hidden=true;by('device-request-form').hidden=true;
+ screenTo('login');
  try{
-  if(!user){screenTo('login');by('auth-status').textContent='Generando identificación…';return;}
+  if(!user){by('auth-status').textContent='Generando identificación…';return;}
   const uid=user.uid;
-  const approval=await getDoc(doc(db,'approved_devices',uid));
-  if(!approval.exists()||approval.data().active!==true||!professionalNames.includes(approval.data().displayName)||!String(approval.data().deviceName||'').trim()){
-   activeStaffId=null;currentApprovedProfile=null;clients=[];by('search').disabled=true;by('open-registration').disabled=true;by('admin-link').hidden=true;by('switch-professional').hidden=true;
-   screenTo('login');
-   if(approval.exists()&&approval.data().active!==true){
-     by('device-request-form').hidden=true;
-     by('auth-status').textContent='Este navegador tiene el acceso deshabilitado.';
-     return;
-   }
-   by('device-request-form').hidden=false;
-   by('request-name').value=approval.exists()&&professionalNames.includes(approval.data().displayName)?approval.data().displayName:'';
-   by('auth-status').textContent='Elegí tu nombre para comenzar.';
-   return;
+  by('device-id').textContent='UID de este navegador: '+uid;
+  by('auth-status').textContent='Comprobando autorización…';
+  const approval=await getDocFromServer(doc(db,'approved_devices',uid));
+  if(!approval.exists()){
+   by('device-request-form').hidden=false;by('auth-status').textContent='Elegí tu nombre para registrar este navegador. Un administrador deberá autorizarlo.';return;
   }
-  activeStaffId=uid;currentApprovedProfile=approval.data();screenTo('home');by('admin-link').hidden=false;by('switch-professional').hidden=false;
-  by('directory-status').textContent='Cargando clientas compartidas…';
-  clients=await backend.listClients();by('search').disabled=false;by('open-registration').disabled=false;by('directory-status').textContent='Profesional: '+currentApprovedProfile.displayName;
- }catch(error){activeStaffId=null;screenTo('login');by('auth-status').textContent='No pudimos comprobar este dispositivo: '+(error.message||error);}
+  const p=approval.data();
+  if(p.active!==true||p.authorized!==true){
+   by('retry-access').hidden=false;by('auth-status').textContent=p.active!==true?'Este navegador está deshabilitado. Contactá al administrador.':'Navegador registrado. Falta autorización del administrador.';return;
+  }
+  if(!professionalNames.includes(p.displayName)||!String(p.deviceName||'').trim()){
+   by('device-request-form').hidden=false;by('auth-status').textContent='Confirmá tu nombre para completar el perfil.';return;
+  }
+  stage='cargar clientas';
+  const directory=await backend.listClients();
+  if(auth.currentUser?.uid!==uid)return;
+  clients=directory;activeStaffId=uid;currentApprovedProfile=p;
+  by('search').disabled=false;by('open-registration').disabled=false;by('admin-link').hidden=false;by('team-admin').hidden=p.role!=='admin';by('switch-professional').hidden=false;
+  by('directory-status').textContent='Profesional: '+p.displayName;screenTo('home');
+ }catch(error){by('retry-access').hidden=false;by('auth-status').textContent='Error al '+stage+': '+(error.code||'')+' '+(error.message||error);}
 }
 const by=id=>document.getElementById(id);
 const form=by('form');
@@ -384,6 +401,8 @@ by('approve').onclick=()=>save(true);
 
 reset(null);screenTo('setup');
 by('admin-link').onclick=()=>window.open('./admin.html','_blank','noopener');
+by('team-admin').onclick=()=>window.open('./equipo-admin.html','_blank','noopener');
+by('retry-access').onclick=async()=>{await loadProfessionalNames();await verifyDevice(auth.currentUser);};
 by('switch-professional').onclick=()=>{
  if(saving)return;
  by('request-name').value=currentApprovedProfile?.displayName||'';
@@ -404,7 +423,7 @@ by('device-request-form').onsubmit=async event=>{
   const ref=doc(db,'approved_devices',user.uid);
   const existing=await getDoc(ref);
   if(existing.exists()){
-   if(existing.data().active!==true)throw new Error('El acceso de este dispositivo está deshabilitado.');
+   if(existing.data().active!==true||existing.data().authorized!==true){await verifyDevice(user);return;}
    await setDoc(ref,{displayName:name,deviceName},{merge:true});
   }else{
    await setDoc(ref,{displayName:name,deviceName,role:'staff',active:true,createdAt:serverTimestamp()});
@@ -417,8 +436,9 @@ by('device-request-form').onsubmit=async event=>{
 if(!configured){screenTo('setup');}
 else {
  screenTo('login');
+ by('device-request-form').hidden=true;
  onAuthStateChanged(auth,user=>{
-  if(user)verifyDevice(user);
+  if(user)loadProfessionalNames().then(()=>verifyDevice(user));
   else signInAnonymously(auth).catch(error=>{by('auth-status').textContent='No se pudo iniciar este dispositivo: '+error.message;});
  },error=>{by('auth-status').textContent='Error de autenticación de dispositivo: '+error.message;});
 }
