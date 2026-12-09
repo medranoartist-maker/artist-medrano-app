@@ -1,0 +1,62 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Artist Medrano | Administración de equipo</title><style>
+*{box-sizing:border-box}body{margin:0;background:#eee7de;color:#221d19;font:16px system-ui}main{max-width:920px;margin:auto;padding:20px}header,section{padding:22px;border-radius:18px;margin-bottom:16px;background:#fffaf4}header{background:#211c18;color:#fff7ea}h1{font:32px Georgia;margin:10px 0}h2{font:25px Georgia;margin:0 0 12px}p{line-height:1.5}small{color:inherit}button,input{font:inherit;padding:11px;border-radius:9px;min-height:44px}button{border:0;background:#211c18;color:white;cursor:pointer;margin:5px 5px 5px 0}button:disabled{opacity:.5;cursor:default}input{border:1px solid #a79889;max-width:100%;width:100%;margin:6px 0}a{color:inherit}article{border-top:1px solid #ded4ca;padding:14px 0}article p{margin:5px 0}code{overflow-wrap:anywhere;font-size:13px}label{display:block;font-weight:600}#status{white-space:pre-wrap;overflow-wrap:anywhere} .muted{color:#6c5b4b;font-size:14px}[hidden]{display:none!important}
+</style></head><body><main><header><small>ARTIST MEDRANO · GESTIÓN INTERNA</small><h1>Administración del equipo</h1><a href="./v8.html">Volver a diagnósticos</a></header><section><p id="status" role="status" aria-live="polite">Comprobando permisos…</p><button id="reload" hidden>Actualizar</button></section><section id="panel" hidden><h2>Dispositivos</h2><p class="muted">Confirmá personalmente el UID con la profesional antes de autorizar un navegador. No autorices solicitudes sólo por el nombre.</p><div id="devices"></div></section><section id="names-panel" hidden><h2>Profesionales</h2><p class="muted">Usá nombres de trabajo o apodos, no información privada. Los nombres son etiquetas de atención, no contraseñas.</p><div id="names"></div><form id="add-name"><label>Nombre o apodo nuevo<input id="name" required maxlength="70" placeholder="Ej. La Maky"></label><button>Agregar profesional</button></form></section></main>
+<script src="./firebase-config.js?v=1"></script><script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
+import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+import {getFirestore,collection,doc,getDocFromServer,getDocsFromServer,query,limit,updateDoc,setDoc,serverTimestamp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+const by=id=>document.getElementById(id);
+const baseNames=['La Más Bella','La Colo','La Silvana'];
+let auth,db,busy=false;
+const status=s=>by('status').textContent=s;
+function node(tag,text,parent){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
+function hide(){by('panel').hidden=true;by('names-panel').hidden=true;by('reload').hidden=true;by('devices').replaceChildren();by('names').replaceChildren();}
+async function admin(){
+ const u=auth.currentUser;
+ if(!u)throw Error('Abrí V8 primero desde tu navegador administrativo autorizado.');
+ const snap=await getDocFromServer(doc(db,'approved_devices',u.uid));const p=snap.data();
+ if(!p||p.active!==true||p.authorized!==true||p.role!=='admin')throw Error('Este navegador no tiene permiso de administración.');
+ return u;
+}
+async function refresh(){
+ if(busy)return;busy=true;hide();status('Comprobando permisos…');
+ try{
+ const u=await admin();
+ const [devices,names]=await Promise.all([getDocsFromServer(query(collection(db,'approved_devices'),limit(1000))),getDocsFromServer(query(collection(db,'team_names'),limit(300)))]);
+ const rows=devices.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>Number(a.authorized===true)-Number(b.authorized===true));
+ for(const p of rows){
+ const a=document.createElement('article');by('devices').append(a);
+ node('strong',String(p.displayName||'Sin nombre')+' · '+(p.role==='admin'?'Administrador':p.active!==true?'Deshabilitado':p.authorized===true?'Autorizado':'Pendiente'),a);
+ node('p',String(p.deviceName||'Sin etiqueta'),a);node('code',p.id,a);
+ if(p.id===u.uid||p.role==='admin'){node('p','Administrador protegido: no se modifica desde este panel.',a);continue}
+ const btn=node('button',p.active===true&&p.authorized===true?'Deshabilitar':'Autorizar',a);btn.type='button';
+ btn.onclick=async()=>{if(busy)return;const allow=!(p.active===true&&p.authorized===true);
+ if(!confirm((allow?'Confirmá que este UID pertenece a una persona del equipo. ¿Autorizar?':'¿Deshabilitar este navegador?')+'\n'+p.id))return;
+ busy=true;btn.disabled=true;
+ try{await admin();await updateDoc(doc(db,'approved_devices',p.id),{active:allow,authorized:allow});}
+ catch(e){status('No se pudo modificar el acceso: '+e.message);btn.disabled=false;busy=false;return;}
+ busy=false;await refresh();};
+ }
+ const all=[...new Set([...baseNames,...names.docs.map(d=>d.data().name).filter(n=>typeof n==='string')])];
+ for(const n of all)node('p',n,by('names'));
+ by('panel').hidden=false;by('names-panel').hidden=false;by('reload').hidden=false;
+ status('Administración activa · '+rows.length+' dispositivos. Verificá el UID antes de aprobar.');
+ }catch(e){hide();status(e.message||String(e));by('reload').hidden=false;}
+ finally{busy=false;}
+}
+by('reload').onclick=refresh;
+by('add-name').onsubmit=async e=>{
+ e.preventDefault();if(busy)return;const n=by('name').value.trim().replace(/\s+/g,' ');
+ if(!n||n.length>70||n.includes('/')||n==='.'||n==='..'||/^__.*__$/.test(n)){status('Nombre inválido.');return;}
+ if(baseNames.includes(n)){status('Ese nombre ya existe.');return;}
+ busy=true;
+ try{await admin();const ref=doc(db,'team_names',n);if((await getDocFromServer(ref)).exists())throw Error('Ese nombre ya existe.');await setDoc(ref,{name:n,createdAt:serverTimestamp()});by('name').value='';}
+ catch(err){status('No se pudo agregar: '+err.message);busy=false;return;}
+ busy=false;await refresh();
+};
+try{
+ const cfg=window.ARTIST_FIREBASE_CONFIG||{};if(!cfg.projectId||!cfg.apiKey)throw Error('Falta la configuración de Firebase.');
+ const app=initializeApp(cfg);auth=getAuth(app);db=getFirestore(app);
+ onAuthStateChanged(auth,()=>refresh(),e=>{hide();status(e.message)});
+}catch(e){status(e.message);}
+</script></body></html>
