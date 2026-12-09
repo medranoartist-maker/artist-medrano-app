@@ -7,7 +7,8 @@ service cloud.firestore {
     function approved() {
       return request.auth != null
         && exists(/databases/$(database)/documents/approved_devices/$(request.auth.uid))
-        && staffDoc().data.active == true;
+        && staffDoc().data.active == true
+        && staffDoc().data.get('authorized', false) == true;
     }
     function isAdmin() {
       return approved() && staffDoc().data.get('role', 'staff') == 'admin';
@@ -44,10 +45,10 @@ service cloud.firestore {
         && request.resource.data.updatedByName == staffName()
         && request.resource.data.updatedDeviceName == staffDevice();
     }
-    // Alta automática: la persona se identifica una vez en su propio navegador.
-    // No hay aprobación manual; el UID anónimo sólo etiqueta el dispositivo.
+    // Registro pendiente: un administrador verifica y autoriza el UID.
+    // Registrar un navegador no concede acceso a clientas.
     match /approved_devices/{uid} {
-      allow get: if request.auth != null && request.auth.uid == uid;
+      allow get: if request.auth != null && (request.auth.uid == uid || isAdmin());
       allow list: if approved();
       allow create: if request.auth != null
         && request.auth.uid == uid
@@ -73,7 +74,28 @@ service cloud.firestore {
         && request.resource.data.deviceName is string
         && request.resource.data.deviceName.size() > 0
         && request.resource.data.deviceName.size() <= 80;
+      // El administrador sólo cambia el acceso de otros dispositivos staff.
+      // El rol admin se asigna exclusivamente desde la consola de Firebase.
+      allow update: if isAdmin()
+        && request.auth.uid != uid
+        && resource.data.get('role', 'staff') == 'staff'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active','authorized'])
+        && request.resource.data.active is bool
+        && request.resource.data.authorized is bool;
       allow delete: if false;
+    }
+    // Nombres adicionales: catálogo administrado, no credenciales.
+    match /team_names/{id} {
+      allow get, list: if request.auth != null;
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['name','createdAt'])
+        && request.resource.data.keys().hasAll(['name','createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 70
+        && id == request.resource.data.name
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
     }
     // Solicitudes de la versión previa: no se usan para el ingreso nuevo.
     match /device_requests/{uid} {
